@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Modern Chemistry — Copy-on-Double-Click</title>
+<style>
+  :root{
+    --bg:#0b1020; --panel:#0f1733; --ink:#e8ecff; --muted:#a9b3d1; --accent:#8bb2ff; --accent2:#6ee7b7;
+    --ring: rgba(139,178,255,.25); --hover: rgba(139,178,255,.08); --copied: rgba(110,231,183,.18);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    --sans: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji","Segoe UI Emoji","Segoe UI Symbol","Noto Color Emoji";
+  }
+  * { box-sizing:border-box }
+  html,body { height:100% }
+  body{
+    margin:0; color:var(--ink); background: radial-gradient(1200px 800px at 10% -10%, #1b2452 0%, #0b1020 40%, #050815 100%);
+    font-family: var(--sans); line-height:1.5;
+  }
+  .wrap{ max-width: 1100px; margin: clamp(16px,3vw,32px) auto; padding: clamp(16px,3vw,32px); background: color-mix(in oklab, var(--panel) 92%, black 8%);
+         border:1px solid rgba(255,255,255,.06); border-radius:16px; box-shadow: 0 10px 30px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.04);}
+  header h1{ margin:0 0 8px; font-size: clamp(22px, 3.2vw, 36px); letter-spacing:.2px }
+  header p{ margin:.25rem 0 1rem; color:var(--muted) }
+  hr { border:0; height:1px; background: linear-gradient(90deg, transparent, rgba(255,255,255,.12), transparent); margin: 20px 0;}
+  /* Copyable target styling */
+  [data-copyable]{
+    position:relative; border-radius:10px; padding: .15rem .4rem; margin-left: -.4rem; margin-right: -.4rem;
+    transition: background .12s ease, box-shadow .12s ease, transform .05s ease;
+    cursor: copy;
+  }
+  [data-copyable]:hover{ background: var(--hover); box-shadow: 0 0 0 3px var(--ring); }
+  [data-copyable].copied{ background: var(--copied); outline: 2px solid rgba(110,231,183,.5); }
+  .legend{ font: 12px/1.4 var(--mono); color:var(--muted); margin-top:.5rem }
+  ul{ margin:.2rem 0 .75rem 1.25rem; padding:0 }
+  li{ margin:.15rem 0 }
+  .toast{
+    position: fixed; top: 14px; right: 14px; background: #0a1b12; color:#d5ffe9; border:1px solid rgba(110,231,183,.4);
+    padding:10px 12px; border-radius:10px; font-size:14px; display:none; box-shadow: 0 10px 24px rgba(0,0,0,.35);
+  }
+  .kbd{ font: 11px/1 var(--mono); background: rgba(255,255,255,.08); padding:2px 6px; border-radius:6px; border:1px solid rgba(255,255,255,.14) }
+</style>
+</head>
+<body>
+  <div class="wrap" id="content">
+    <header>
+      <h1 data-copyable>📘 Modern Chemistry — Table of Contents</h1>
+      <p class="legend">Tip: <span class="kbd">Double-click</span> any line to copy it.</p>
+    </header>
+
+    <!-- Generated content will appear here -->
+    <section id="toc-root"></section>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite">Copied ✔</div>
+
+<script>
+/** 1) Paste your outline here as a single string. Indentation controls nesting (2 spaces per level). */
+const tocText = `
+- Cover (page 1)
+- ES2 (page 2)
+- ES3 (page 3)
+- ES4 (page 4)
+- Title (page 5)
+- Statement (page 6)
+- Copyright (page 7)
+- In Appreciation of (page 8)
+- Brief Contents (page 9)
+- Contents (page 10)
+- Applications (page 15)
+- Preface (page 16)
+- About the Authors (page 31)
+- Unit I: Introduction to the Study of Modern Chemistry (page 33)
+  - Ch 1: The Atom in Modern Chemistry (page 35)
+    - 1.1: The Nature of Modern Chemistry (page 35)
+    - 1.2: Elements: The Building Blocks of Matter (page 38)
+    - 1.3: Indirect Evidence for the Existence of Atoms: Laws of Chemical Combination (page 41)
+    - 1.4: The Physical Structure of Atoms (page 48)
+    - 1.5: Mass Spectrometry, Isotopes, and the Measurement of Relative Mass (page 56)
+    - 1.6: The Mole: Counting Molecules by Weighing (page 59)
+    - Ch 1: Chapter Summary (page 66)
+    - Ch 1: Concepts and Skills (page 66)
+    - Ch 1: Problems (page 68)
+    - Ch 1: Additional Problems (page 70)
+  - Ch 2: Chemical Formulas, Equations, and Reaction Yields (page 72)
+    - Ch 2: Introduction (page 72)
+    - 2.1: Empirical and Molecular Formulas (page 73)
+    - 2.2: Chemical Formula and Percentage Composition (page 74)
+    - 2.3: Writing Balanced Chemical Equations (page 76)
+    - 2.4: Mass Relationships in Chemical Reactions (page 80)
+    - 2.5: Limiting Reactant and Percentage Yield (page 82)
+    - Ch 2: Chapter Summary (page 84)
+    - Ch 2: Concepts and Skills (page 85)
+    - Ch 2: Cumulative Exercise (page 86)
+    - Ch 2: Problems (page 87)
+    - Ch 2: Additional Problems (page 89)
+- Unit II: Chemical Bonding and Molecular Structure (page 91)
+  - Ch 3: Atomic Shells and Classical Models of Chemical Bonding (page 93)
+    - Ch 3: Introduction (page 93)
+    - 3.1: Representations of Molecules (page 95)
+    - 3.2: The Periodic Table (page 100)
+    - 3.3: Forces and Potential Energy in Atoms (page 103)
+    - 3.4: Ionization Energies, the Shell Model of the Atom, and Shielding (page 111)
+    - 3.5: Electron Affinity (page 118)
+    - 3.6: Electronegativity: The Tendency of Atoms to Attract Electrons in Molecules (page 120)
+    - 3.7: Forces and Potential Energy in Molecules: Formation of Chemical Bonds (page 124)
+    - 3.8: Ionic Bonding (page 126)
+    - 3.9: Covalent and Polar Covalent Bonding (page 131)
+    - 3.10: Electron Pair Bonds and Lewis Diagrams for Molecules (page 140)
+    - 3.11: The Shapes of Molecules Valence Shell Electron-Pair Repulsion Theory (page 147)
+    - 3.12: Oxidation Numbers (page 153)
+    - 3.13: Inorganic Nomenclature (page 155)
+    - Ch 3: Chapter Summary (page 158)
+    - Ch 3: Concepts and Skills (page 159)
+    - Ch 3: Cumulative Exercise (page 163)
+    - Ch 3: Problems (page 164)
+    - Ch 3: Additional Problems (page 169)
+    - Ch 3: Cumulative Problems (page 171)
+  - Ch 4: Introduction to Quantum Mechanics (page 173)
+    - Ch 4: Introduction (page 173)
+    - 4.1: Preliminaries: Wave Motion and Light (page 175)
+    - 4.2: Evidence for Energy Quantization in Atoms (page 179)
+    - 4.3: The Bohr Model: Predicting Discrete Energy Levels in Atoms (page 188)
+    - 4.4: Evidence for Wave–Particle Duality (page 191)
+    - 4.5: The Schrödinger Equation (page 203)
+    - 4.6: Quantum Mechanics of Particle-in-a-Box Models (page 207)
+    - 4.7: A Deeper Look:  Wave Functions for Particles in Two- and Three-Dimensional Boxes (page 215)
+    - Ch 4: Chapter Summary (page 220)
+    - Ch 4: Concepts and Skills (page 221)
+    - Ch 4: Cumulative Exercise (page 225)
+    - Ch 4: Problems (page 226)
+    - Ch 4: Additional Problems (page 228)
+  - Ch 5: Quantum Mechanics and Atomic Structure (page 230)
+    - Ch 5: Introduction (page 230)
+    - 5.1: The Hydrogen Atom (page 231)
+    - 5.2: Shell Model for Many-Electron Atoms (page 249)
+    - 5.3: Aufbau Principle and Electron Configurations (page 254)
+    - 5.4: Shells and the Periodic Table: Photoelectron Spectroscopy (page 259)
+    - 5.5: Periodic Properties and Electronic Structure (page 262)
+    - Ch 5: Chapter Summary (page 267)
+    - Ch 5: Concepts and Skills (page 268)
+    - Ch 5: Cumulative Exercise (page 270)
+    - Ch 5: Problems (page 271)
+    - Ch 5: Additional Problems (page 274)
+  - Ch 6: Quantum Mechanics and Molecular Structure (page 276)
+    - Ch 6: Introduction (page 276)
+    - 6.1: Quantum Picture of the Chemical Bond (page 278)
+    - 6.2: Exact Molecular Orbitals for the Simplest Molecule: H2+ (page 282)
+    - 6.3: Molecular Orbital Theory and the Linear Combination of Atomic Orbitals Approximation for H2+ (page 288)
+    - 6.4: Homonuclear Diatomic Molecules: First-Period Atoms (page 292)
+    - 6.5: Homonuclear Diatomic Molecules: Second-Period Atoms (page 294)
+    - 6.6: Heteronuclear Diatomic Molecules (page 303)
+    - 6.7: Summary Comments for the LCAO Method and Diatomic Molecules (page 309)
+    - 6.8: Valence Bond Theory and the Electron Pair Bond (page 310)
+    - 6.9: Orbital Hybridization for Polyatomic Molecules (page 316)
+    - 6.10: Predicting Molecular Structures and Shapes (page 323)
+    - 6.11: Using the LCAO and Valence Bond Methods Together (page 327)
+    - 6.12: Summary and Comparison of the LCAO and Valence Bond Methods (page 332)
+    - 6.13: A Deeper Look: Properties of the Exact Molecular Orbitals for H2+ (page 335)
+    - Ch 6: Chapter Summary (page 341)
+    - Ch 6: Concepts and Skills (page 342)
+    - Ch 6: Cumulative Exercise (page 344)
+    - Ch 6: Problems (page 345)
+    - Ch 6: Additional Problems (page 348)
+  - Ch 7: Bonding in Organic Molecules (page 350)
+    - Ch 7: Introduction (page 350)
+    - 7.1: Petroleum Refining and the Hydrocarbons (page 351)
+    - 7.2: The Alkanes (page 352)
+    - 7.3: The Alkenes and Alkynes (page 358)
+    - 7.4: Aromatic Hydrocarbons (page 361)
+    - 7.5: Fullerenes (page 364)
+    - 7.6: Functional Groups and Organic Reactions (page 365)
+    - 7.7: Pesticides and Pharmaceuticals (page 377)
+    - Ch 7: Chapter Summary (page 383)
+    - Ch 7: Concepts and Skills (page 384)
+    - Ch 7: Problems (page 386)
+    - Ch 7: Additional Problems (page 388)
+    - Ch 7: Cumulative Problems (page 389)
+  - Ch 8: Bonding in Transition Metal Compounds and Coordination Complexes (page 390)
+    - Ch 8: Introduction (page 390)
+    - 8.1: Chemistry of the Transition Metals (page 391)
+    - 8.2: Introduction to Coordination Chemistry (page 398)
+    - 8.3: Structures of Coordination Complexes (page 404)
+    - 8.4: Crystal Field Theory: Optical and Magnetic Properties (page 410)
+    - 8.5: Optical Properties and the Spectrochemical Series (page 417)
+    - 8.6: Bonding in Coordination Complexes (page 420)
+    - Ch 8: Chapter Summary (page 429)
+    - Ch 8: Concepts and Skills (page 430)
+    - Ch 8: Cumulative Exercise (page 431)
+    - Ch 8: Problems (page 432)
+    - Ch 8: Additional Problems (page 434)
+    - Ch 8: Cumulative Problems (page 436)
+- Unit III: Kinetic Molecular Description of the States of Matter (page 437)
+  - Ch 9: The Gaseous State (page 439)
+    - Ch 9: Introduction (page 439)
+    - 9.1: The Chemistry of Gases (page 440)
+    - 9.2: Pressure and Temperature of Gases (page 442)
+    - 9.3: The Ideal Gas Law (page 449)
+    - 9.4: Mixtures of Gases (page 452)
+    - 9.5: The Kinetic Theory of Gases (page 454)
+    - 9.6: Real Gases: Intermolecular Forces (page 463)
+    - 9.7: A Deeper Look: Molecular Collisions and Rate Processes (page 468)
+    - Ch 9: Chapter Summary (page 477)
+    - Ch 9: Concepts and Skills (page 478)
+    - Ch 9: Cumulative Exercise (page 481)
+    - Ch 9: Problems (page 482)
+    - Ch 9: Additional Problems (page 485)
+    - Ch 9: Cumulative Problems (page 488)
+  - Ch 10: Solids, Liquids, and Phase Transitions (page 489)
+    - Ch 10: Introduction (page 489)
+    - 10.1: Bulk Properties of Gases, Liquids, and Solids: Molecular Interpretation (page 490)
+    - 10.2: Intermolecular Forces: Origins in Molecular Structure (page 496)
+    - 10.3: Intermolecular Forces in Liquids (page 501)
+    - 10.4: Phase Equilibrium (page 505)
+    - 10.5: Phase Transitions (page 507)
+    - 10.6: Phase Diagrams (page 509)
+    - Ch 10: Chapter Summary (page 511)
+    - Ch 10: Concepts and Skills (page 512)
+    - Ch 10: Cumulative Exercise (page 514)
+    - Ch 10: Problems (page 515)
+    - Ch 10: Additional Problems (page 518)
+    - Ch 10: Cumulative Problems (page 519)
+  - Ch 11: Solutions (page 520)
+    - Ch 11: Introduction (page 520)
+    - 11.1: Composition of Solutions (page 521)
+    - 11.2: Nature of Dissolved Species (page 524)
+    - 11.3: Reaction Stoichiometry in Solutions: Acid–Base Titrations (page 527)
+    - 11.4: Reaction Stoichiometry in Solutions: Oxidation–Reduction Titrations (page 531)
+    - 11.5: Phase Equilibrium in Solutions: Nonvolatile Solutes (page 538)
+    - 11.6: Phase Equilibrium in Solutions: Volatile Solutes (page 546)
+    - 11.7: Colloidal Suspensions (page 551)
+    - Ch 11: Chapter Summary (page 552)
+    - Ch 11: Concepts and Skills (page 553)
+    - Ch 11: Cumulative Exercise (page 556)
+    - Ch 11: Problems (page 557)
+    - Ch 11: Additional Problems (page 561)
+    - Ch 11: Cumulative Problems (page 562)
+- Unit IV: Equilibrium in Chemical Reactions (page 563)
+  - Ch 12: Thermodynamic Processes and Thermochemistry (page 565)
+    - Ch 12: Introduction (page 565)
+    - 12.1: Systems, States, and Processes (page 567)
+    - 12.2: The First Law of Thermodynamics: Internal Energy, Work, and Heat (page 570)
+    - 12.3: Heat Capacity, Calorimetry, and Enthalpy (page 577)
+    - 12.4: The First Law and Ideal Gas Processes (page 580)
+    - 12.5: Molecular Contributions to Internal Energy and Heat Capacity (page 583)
+    - 12.6: Thermochemistry (page 589)
+    - 12.7: Reversible Processes in Ideal Gases (page 597)
+    - 12.8: A Deeper Look: Distribution of Energy among Molecules (page 602)
+    - Ch 12: Chapter Summary (page 606)
+    - Ch 12: Concepts and Skills (page 606)
+    - Ch 12: Cumulative Exercises (page 609)
+    - Ch 12: Problems (page 610)
+    - Ch 12: Additional Problems (page 615)
+    - Ch 12: Cumulative Problems (page 617)
+  - Ch 13: Spontaneous Processes and Thermodynamic Equilibrium (page 619)
+    - Ch 13: Introduction (page 619)
+    - 13.1: The Nature of Spontaneous Processes (page 620)
+    - 13.2: Entropy and Spontaneity: A Molecular Statistical Interpretation (page 623)
+    - 13.3: Entropy and Heat: Macroscopic Basis of the Second Law of Thermodynamics (page 628)
+    - 13.4: Entropy Changes in Reversible Processes (page 630)
+    - 13.5: Entropy Changes and Spontaneity (page 634)
+    - 13.6: The Third Law of Thermodynamics (page 637)
+    - 13.7: The Gibbs Free Energy (page 640)
+    - 13.8: A Deeper Look: Carnot Cycles, Efficiency, and Entropy (page 645)
+    - Ch 13: Chapter Summary (page 651)
+    - Ch 13: Concepts and Skills (page 651)
+    - Ch 13: Key Equations (page 654)
+    - Ch 13: Cumulative Exercise (page 654)
+    - Ch 13: Problems (page 655)
+    - Ch 13: Additional Problems (page 658)
+    - Ch 13: Cumulative Problems (page 661)
+  - Ch 14: Chemical Equilibrium (page 662)
+    - Ch 14: Introduction (page 662)
+    - 14.1: The Nature of Chemical Equilibrium (page 663)
+    - 14.2: The Empirical Law of Mass Action (page 667)
+    - 14.3: Thermodynamic Description of the Equilibrium State (page 673)
+    - 14.4: The Law of Mass Action for Related and Simultaneous Equilibria (page 680)
+    - 14.5: Equilibrium Calculations for Gas-Phase and Heterogeneous Reactions (page 682)
+    - 14.6: The Direction of Change in Chemical Reactions: Empirical Description (page 688)
+    - 14.7: The Direction of Change in Chemical Reactions: Thermodynamic Explanation (page 697)
+    - 14.8: Distribution of a Single Species Between Immiscible Phases: Extraction and Separation Processes (page 701)
+    - Ch 14: Chapter Summary (page 704)
+    - Ch 14: Concepts and Skills (page 705)
+    - Ch 14: Cumulative Exercise (page 708)
+    - Ch 14: Problems (page 710)
+    - Ch 14: Additional Problems (page 716)
+    - Ch 14: Cumulative Problems (page 718)
+  - Ch 15: Acid–Base Equilibria (page 720)
+    - Ch 15: Introduction (page 720)
+    - 15.1: Classifications of Acids and Bases (page 721)
+    - 15.2: Properties of Acids and Bases in Aqueous Solutions: The Brønsted–Lowry Scheme (page 728)
+    - 15.3: Acid and Base Strength (page 731)
+    - 15.4: Equilibria Involving Weak Acids and Bases (page 739)
+    - 15.5: Buffer Solutions (page 744)
+    - 15.6: Acid–Base Titration Curves (page 749)
+    - 15.7: Polyprotic Acids (page 754)
+    - 15.8: Organic Acids and Bases: Structure and Reactivity (page 758)
+    - 15.9: A Deeper Look: Exact Treatment of Acid–Base Equilibria (page 764)
+    - Ch 15: Chapter Summary (page 769)
+    - Ch 15: Concepts and Skills (page 770)
+    - Ch 15: Cumulative Exercise (page 774)
+    - Ch 15: Problems (page 775)
+    - Ch 15: Additional Problems (page 780)
+    - Ch 15: Cumulative Problems (page 783)
+  - Ch 16: Solubility and Precipitation Equilibria (page 784)
+    - Ch 16: Introduction (page 784)
+    - 16.1: The Nature of Solubility Equilibria (page 785)
+    - 16.2: Ionic Equilibria between Solids and Solutions (page 788)
+    - 16.3: Precipitation and the Solubility Product (page 791)
+    - 16.4: The Effects of pH on Solubility (page 795)
+    - 16.5: Complex Ions and Solubility (page 797)
+    - 16.6: A Deeper Look: Selective Precipitation of Ions (page 802)
+    - Ch 16: Chapter Summary (page 805)
+    - Ch 16: Concepts and Skills (page 806)
+    - Ch 16: Cumulative Exercise (page 808)
+    - Ch 16: Problems (page 809)
+    - Ch 16: Additional Problems (page 812)
+    - Ch 16: Cumulative Problems (page 813)
+  - Ch 17: Electrochemistry (page 814)
+    - Ch 17: Introduction (page 814)
+    - 17.1: Electrochemical Cells (page 815)
+    - 17.2: Cell Potentials and the Gibbs Free Energy (page 821)
+    - 17.3: Concentration Effects and the Nernst Equation (page 829)
+    - 17.4: Molecular Electrochemistry (page 836)
+    - 17.5: Batteries and Fuel Cells (page 849)
+    - 17.6: Corrosion and Corrosion Prevention (page 857)
+    - 17.7: Electrometallurgy (page 859)
+    - 17.8: A Deeper Look: Electrolysis of Water and Aqueous Solutions (page 865)
+    - Ch 17: Chapter Summary (page 868)
+    - Ch 17: Concepts and Skills (page 868)
+    - Ch 17: Cumulative Exercise (page 871)
+    - Ch 17: Problems (page 872)
+    - Ch 17: Additional Problems (page 877)
+    - Ch 17: Cumulative Problems (page 879)
+- Unit V: Rates of Chemical and Physical Processes (page 881)
+  - Ch 18: Chemical Kinetics (page 883)
+    - Ch 18: Introduction (page 883)
+    - 18.1: Rates of Chemical Reactions (page 884)
+    - 18.2: Rate Laws (page 887)
+    - 18.3: Reaction Mechanisms (page 895)
+    - 18.4: Reaction Mechanisms and Rate (page 898)
+    - 18.5: Effect of Temperature on Reaction Rates (page 904)
+    - 18.6: Molecular Theories of Elementary Reactions (page 909)
+    - 18.7: Reactions in Solution (page 921)
+    - 18.8: Catalysis (page 923)
+    - Ch 18: Chapter Summary (page 931)
+    - Ch 18: Concepts and Skills (page 932)
+    - Ch 18: Cumulative Exercise (page 934)
+    - Ch 18: Problems (page 935)
+    - Ch 18: Additional Problems (page 940)
+    - Ch 18: Cumulative Problems (page 943)
+  - Ch 19: Nuclear Chemistry (page 944)
+    - Ch 19: Introduction (page 944)
+    - 19.1: Mass–Energy Relationships in Nuclei (page 945)
+    - 19.2: Nuclear Decay Processes (page 949)
+    - 19.3: Kinetics of Radioactive Decay (page 955)
+    - 19.4: Radiation in Biology and Medicine (page 959)
+    - 19.5: Nuclear Fission (page 964)
+    - 19.6: Nuclear Fusion and Nucleosynthesis (page 969)
+    - Ch 19: Chapter Summary (page 972)
+    - Ch 19: Concepts and Skills (page 973)
+    - Ch 19: Cumulative Exercise (page 974)
+    - Ch 19: Problems (page 976)
+    - Ch 19: Additional Problems (page 978)
+    - Ch 19: Cumulative Problems (page 980)
+  - Ch 20: Molecular Spectroscopy and Photochemistry (page 982)
+    - Ch 20: Introduction (page 982)
+    - 20.1: Introduction to Molecular Spectroscopy (page 983)
+    - 20.2: Experimental Methods in Molecular Spectroscopy (page 987)
+    - 20.3: Rotational and Vibrational Spectroscopy (page 993)
+    - 20.4: Nuclear Magnetic Resonance Spectroscopy (page 1012)
+    - 20.5: Electronic Spectroscopy and Excited State Relaxation Processes (page 1016)
+    - 20.6: Introduction to Atmospheric Chemistry (page 1023)
+    - 20.7: Photosynthesis (page 1032)
+    - 20.8: A Deeper Look: Lasers (page 1038)
+    - Ch 20: Chapter Summary (page 1039)
+    - Ch 20: Concepts and Skills (page 1040)
+    - Ch 20: Cumulative Exercise (page 1044)
+    - Ch 20: Problems (page 1045)
+    - Ch 20: Additional Problems (page 1049)
+    - Ch 20: Cumulative Problems (page 1050)
+- Unit VI: Materials (page 1051)
+  - Ch 21: Structure and Bonding in Solids (page 1053)
+    - Ch 21: Introduction (page 1053)
+    - 21.1: Crystal Symmetry and the Unit Cell (page 1054)
+    - 21.2: Crystal Structure (page 1060)
+    - 21.3: Cohesion in Solids (page 1065)
+    - 21.4: Defects and Amorphous Solids (page 1072)
+    - 21.5: A Deeper Look: Lattice Energies of Crystals (page 1076)
+    - Ch 21: Chapter Summary (page 1079)
+    - Ch 21: Concepts and Skills (page 1080)
+    - Ch 21: Cumulative Exercise (page 1082)
+    - Ch 21: Problems (page 1083)
+    - Ch 21: Additional Problems (page 1085)
+    - Ch 21: Cumulative Problems (page 1087)
+  - Ch 22: Inorganic Materials (page 1088)
+    - Ch 22: Introduction (page 1088)
+    - 22.1: Minerals: Naturally Occurring Inorganic Materials (page 1089)
+    - 22.2: Properties of Ceramics (page 1094)
+    - 22.3: Silicate Ceramics (page 1096)
+    - 22.4: Nonsilicate Ceramics (page 1101)
+    - 22.5: Electrical Conduction in Materials (page 1106)
+    - 22.6: Band Theory of Conduction (page 1110)
+    - 22.7: Semiconductors (page 1112)
+    - 22.8: Pigments and Phosphors: Optical Displays (page 1115)
+    - Ch 22: Chapter Summary (page 1116)
+    - Ch 22: Concepts and Skills (page 1116)
+    - Ch 22: Problems (page 1119)
+    - Ch 22: Additional Problems (page 1122)
+  - Ch 23: Polymeric Materials and Soft Condensed Matter (page 1124)
+    - Ch 23: Introduction (page 1124)
+    - 23.1: Polymerization Reactions for Synthetic Polymers (page 1125)
+    - 23.2: Applications for Synthetic Polymers (page 1129)
+    - 23.3: Liquid Crystals (page 1136)
+    - 23.4: Natural Polymers (page 1139)
+    - Ch 23: Chapter Summary (page 1148)
+    - Ch 23: Concepts and Skills (page 1149)
+    - Ch 23: Problems (page 1151)
+    - Ch 23: Additional Problems (page 1152)
+- Appendices (page 1154)
+  - Appendix A: Scientific Notation and Experimental Error (page 1155)
+  - Appendix B: SI Units, Unit Conversions, and Physics for General Chemistry (page 1163)
+  - Appendix C: Mathematics for General Chemistry (page 1178)
+  - Appendix D: Standard Chemical Thermodynamic Properties (page 1196)
+  - Appendix E: Standard Reduction Potentials at 25°C (page 1204)
+  - Appendix F: Physical Properties of the Elements (page 1206)
+  - Appendix G: Answers to Odd-Numbered Problems (page 1215)
+- Index/Glossary (page 1232)
+- ES6 (page 1270)
+- ES7 (page 1271)
+`;
+
+/** 2) Parse the text into a tree (2 spaces = one level). */
+function parseTOC(text){
+  const lines = text.split('\n').map(l => l.replace(/\r/g,'')).filter(l => l.trim().startsWith('-'));
+  const root = { children: [] };
+  const stack = [ {node: root, level: -1} ];
+
+  for(const raw of lines){
+    const m = raw.match(/^(\s*)-\s*(.+?)\s*\(page\s*([0-9]+)\)\s*$/i);
+    if(!m) continue;
+    const spaces = m[1].length;
+    const level = Math.floor(spaces/2); // 2 spaces per indent level
+    const title = m[2].trim();
+    const page = parseInt(m[3],10);
+
+    while(stack.length && stack[stack.length-1].level >= level){
+      stack.pop();
+    }
+    const parent = stack[stack.length-1].node;
+    const node = { title, page, children: [] };
+    parent.children.push(node);
+    stack.push({node, level});
+  }
+  return root.children;
+}
+
+/** 3) Render the tree as nested ULs, with each line copyable. */
+function renderTOC(nodes){
+  const ul = document.createElement('ul');
+  for(const n of nodes){
+    const li = document.createElement('li');
+    li.dataset.copyable = '';
+    li.setAttribute('tabindex','0');
+    li.setAttribute('title','Double-click to copy');
+    li.textContent = `${n.title} (page ${n.page})`;
+    if(n.children && n.children.length){
+      li.appendChild(renderTOC(n.children));
+    }
+    ul.appendChild(li);
+  }
+  return ul;
+}
+
+/** 4) Inject into the page. */
+const tocRoot = document.getElementById('toc-root');
+const tree = parseTOC(tocText);
+tocRoot.innerHTML = '<hr />';
+tocRoot.appendChild(renderTOC(tree));
+tocRoot.appendChild(document.createElement('hr'));
+
+/** 5) Copy-on-double-click behavior (your original, with slight generalization). */
+(function(){
+  const container = document.getElementById('content');
+  const toast = document.getElementById('toast');
+
+  container.addEventListener('dblclick', async (ev) => {
+    const target = ev.target.closest('[data-copyable]');
+    if(!target) return;
+    const text = (target.innerText || target.textContent || "").replace(/\s+/g,' ').trim();
+    if(!text) return;
+
+    try{
+      await navigator.clipboard.writeText(text);
+    }catch(e){
+      const ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      try{ document.execCommand('copy'); }catch(_){}
+      ta.remove();
+    }
+
+    target.classList.add('copied');
+    setTimeout(()=> target.classList.remove('copied'), 650);
+    showToast('Copied ✔');
+  }, { passive:true });
+
+  function showToast(msg){
+    toast.textContent = msg;
+    toast.style.display = 'block';
+    toast.style.opacity = '0';
+    toast.style.transform = 'translateY(-6px)';
+    requestAnimationFrame(()=>{
+      toast.style.transition = 'opacity .18s ease, transform .18s ease';
+      toast.style.opacity = '1';
+      toast.style.transform = 'translateY(0)';
+    });
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(()=>{
+      toast.style.opacity = '0';
+      toast.style.transform = 'translateY(-6px)';
+      setTimeout(()=>{ toast.style.display='none'; }, 200);
+    }, 1100);
+  }
+
+  // Keyboard accessibility (Enter to copy)
+  container.addEventListener('keydown', (ev)=>{
+    if(ev.key !== 'Enter') return;
+    const target = ev.target.closest('[data-copyable]');
+    if(!target) return;
+    ev.preventDefault();
+    target.dispatchEvent(new MouseEvent('dblclick', {bubbles:true}));
+  });
+})();
+</script>
+</body>
+</html>
+
